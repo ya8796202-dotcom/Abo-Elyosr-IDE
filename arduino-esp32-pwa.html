@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arduino & ESP32 Programmer</title>
+
+  <!-- Manifest ديناميكي -->
+  <link id="manifest-link" rel="manifest" href="">
+
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background:#f5f5f5; color:#333; }
+    h1 { color:#4CAF50; }
+    textarea { width: 100%; margin: 10px 0; font-family: monospace; }
+    button { padding: 10px 20px; background:#4CAF50; color:white; border:none; cursor:pointer; }
+    button:hover { background:#45a049; }
+  </style>
+</head>
+<body>
+  <h1>Arduino & ESP32 Programmer</h1>
+  <p>اختر اللوحة وابدأ البرمجة:</p>
+  
+  <select id="board">
+    <option value="arduino">Arduino UNO</option>
+    <option value="esp32">ESP32</option>
+    <option value="nano">Arduino Nano</option>
+  </select>
+
+  <textarea id="code" rows="10" placeholder="// اكتب كودك هنا"></textarea>
+  <button id="uploadBtn">رفع الكود للوحة</button>
+
+  <script>
+    // ===== إنشاء أيقونة ديناميكيًا =====
+    function createIcon(color="#4CAF50") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+
+      // خلفية
+      ctx.fillStyle = color;
+      ctx.fillRect(0,0,512,512);
+
+      // رمز "A"
+      ctx.fillStyle = "white";
+      ctx.font = "bold 300px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("A", 256, 256);
+
+      return canvas.toDataURL("image/png");
+    }
+
+    // ===== إنشاء Manifest ديناميكي =====
+    const manifest = {
+      "name": "Arduino & ESP32 Programmer",
+      "short_name": "ArduinoPWA",
+      "start_url": ".",
+      "display": "standalone",
+      "background_color": "#ffffff",
+      "theme_color": "#4CAF50",
+      "icons": [
+        { "src": createIcon(), "sizes": "512x512", "type": "image/png" },
+        { "src": createIcon(), "sizes": "192x192", "type": "image/png" }
+      ]
+    };
+
+    const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+    document.getElementById('manifest-link').href = URL.createObjectURL(blob);
+
+    // ===== Service Worker ديناميكي =====
+    const swCode = `
+      const CACHE_NAME = 'arduino-pwa-cache-v1';
+      const urlsToCache = ['/', location.pathname];
+      self.addEventListener('install', e => {
+        e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(urlsToCache)));
+      });
+      self.addEventListener('fetch', e => {
+        e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+      });
+    `;
+    const swBlob = new Blob([swCode], {type: 'application/javascript'});
+    const swUrl = URL.createObjectURL(swBlob);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register(swUrl)
+      .then(()=>console.log('Service Worker Registered'))
+      .catch(err=>console.log('SW Registration Failed:', err));
+    }
+
+    // ===== Web Serial API لرفع الكود =====
+    const uploadBtn = document.getElementById('uploadBtn');
+    uploadBtn.addEventListener('click', async () => {
+      const code = document.getElementById('code').value;
+      if(!code) { alert('اكتب الكود أولاً'); return; }
+
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        const writer = port.writable.getWriter();
+        await writer.write(new TextEncoder().encode(code + '\n'));
+        writer.releaseLock();
+        alert('تم إرسال الكود للوحة!');
+      } catch(err) {
+        console.error(err);
+        alert('فشل الاتصال باللوحة. تأكد من السماح بالاتصال.');
+      }
+    });
+  </script>
+</body>
+</html>
